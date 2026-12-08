@@ -10,13 +10,13 @@ geocode_concours <- function(df_concours) {
   
   # Filtrer les concours sans coordonnées
   df_ss_coord <- df_concours %>%
-                 filter(Lat == 0) 
+                 filter(is.na(Lat) | Lat == 0 | is.na(Lon) | Lon == 0) 
   
   # Ajout des coordonnées du club
   if(nrow(df_ss_coord) >= 1) {
       df_ss_coord <- df_ss_coord %>%
-                     mutate(Lat = as.numeric(ifelse(!is.na(Lat_club), Lat_club, 0)),
-                            Lon = as.numeric(ifelse(!is.na(Lon_Club), Lon_Club, 0)),
+                     mutate(Lat = as.numeric(ifelse(is.na(Lat) | Lat == 0, coalesce(Lat_club, 0), Lat)),
+                            Lon = as.numeric(ifelse(is.na(Lon) | Lon == 0, coalesce(Lon_Club, 0), Lon)),
                             precision = localisation
                             )
   }
@@ -44,7 +44,7 @@ geocode_concours <- function(df_concours) {
   
   # Filtrer les adresses avec coordonnées
   df_avec_coord <- df_concours %>%
-                   filter(Lat != 0) %>%
+                   filter(!is.na(Lat), Lat != 0, !is.na(Lon), Lon != 0) %>%
                    mutate(precision = "Exacte")
   
   # Réasambler les adresses
