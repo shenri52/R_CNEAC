@@ -6,11 +6,14 @@ geocode_concours <- function(df_concours) {
   df_concours <- df_concours %>%
                  mutate(Lat = as.numeric(Lat),
                         Lon = as.numeric(Lon)) %>%
-                 left_join(liste_club, by = c("Club" = "Club"), copy = FALSE)
+                 left_join(liste_club, by = c("Club" = "Club"), copy = FALSE) %>%
+                 # Les coordonnées des clubs peuvent être importées comme texte
+                 mutate(Lat_club = suppressWarnings(as.numeric(as.character(Lat_club))),
+                        Lon_Club = suppressWarnings(as.numeric(as.character(Lon_Club))))
   
   # Filtrer les concours sans coordonnées
   df_ss_coord <- df_concours %>%
-                 filter(is.na(Lat) | Lat == 0 | is.na(Lon) | Lon == 0) 
+                 filter(is.na(Lat) | Lat == 0 | is.na(Lon) | Lon == 0)
   
   # Ajout des coordonnées du club
   if(nrow(df_ss_coord) >= 1) {
