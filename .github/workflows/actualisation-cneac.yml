@@ -1,6 +1,12 @@
 name: Actualisation mensuelle des données CNEAC
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/actualisation-cneac.yml"
+      - "script/**"
   schedule:
     # Le 1er de chaque mois à 05:17 UTC
     - cron: "17 5 1 * *"
