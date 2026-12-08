@@ -2,6 +2,9 @@
 
 calendrier <- function(activite, discipline) {
 
+    # Accumulateur local : évite de réutiliser un ancien résultat
+    df_final <- NULL
+
     # Parcours des mois
     for (m in mois_debut:mois_fin) {
       
@@ -112,7 +115,7 @@ calendrier <- function(activite, discipline) {
           }
           
           # Fusionner les mois
-          if(exists("df_final")) {
+          if(!is.null(df_final)) {
               df_final <- bind_rows(df_final, liste_concours)
           } else {
               df_final <- liste_concours
@@ -120,6 +123,12 @@ calendrier <- function(activite, discipline) {
         }
     }
   
+  # Aucun événement trouvé : arrêter proprement plutôt que produire un CSV vide
+  if (is.null(df_final) || nrow(df_final) == 0) {
+    stop(paste0("Aucun événement trouvé pour l'activité : ", activite,
+                ". Le site source a peut-être changé ou le calendrier n'est pas encore publié."))
+  }
+
   # Créer une colonne mois propre
   df_final <- df_final %>%
               mutate(Epreuve = activite,
@@ -143,7 +152,10 @@ calendrier <- function(activite, discipline) {
 
 # Fonction : récupération de la liste des clubs
 club <- function(){
-  for (c in 1:nrow(liste_dept)) {
+  # Accumulateur local pour cette exécution
+  df_final <- NULL
+
+  for (c in seq_len(nrow(liste_dept))) {
     
     # Préparation de l'url
     url_fiche <- paste0(url_club, liste_dept[c, "DEP"])
@@ -178,7 +190,7 @@ club <- function(){
       print(paste0("Téléchargement du département ", liste_dept[c, "DEP"]))
       
       # Fusionner les données départementales
-      if(exists("df_final")) {
+      if(!is.null(df_final)) {
         df_final <- bind_rows(df_final, lister_club)
       } else {
         df_final <- lister_club
@@ -189,6 +201,10 @@ club <- function(){
     Sys.sleep(2)
   }
   
+  if (is.null(df_final) || nrow(df_final) == 0) {
+    stop("Aucun club récupéré depuis le site source ; la liste existante est conservée.")
+  }
+
   # Insérer un séparateur uniquement entre une majuscule et un chiffre (code postal)
   separateur_pattern <- "(?<=[[:upper:]])([[:digit:]])"
   
