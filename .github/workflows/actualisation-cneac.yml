@@ -36,7 +36,7 @@ jobs:
       - name: Installer les dépendances système
         run: |
           sudo apt-get update
-          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libxml2-dev
+          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libxml2-dev libuv1-dev libfontconfig1-dev libfreetype6-dev libharfbuzz-dev libfribidi-dev
 
       - name: Installer les packages R
         run: |
@@ -48,6 +48,12 @@ jobs:
             "lubridate",
             "questionr"
           ), repos = "https://cloud.r-project.org")
+
+          packages <- c("tidyverse", "rvest", "xml2", "tidygeocoder", "lubridate", "questionr")
+          missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
+          if (length(missing) > 0) {
+            stop("Packages R non installés : ", paste(missing, collapse = ", "))
+          }
         shell: Rscript {0}
 
       - name: Exécuter le traitement CNEAC
