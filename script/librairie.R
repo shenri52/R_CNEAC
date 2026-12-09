@@ -1,8 +1,8 @@
-# Librairie
-
-library(tidyverse)        # Manipuler les chaînes de caractères
-library(rvest)            # Extraire les données d'une page web
-library(xml2)             # Lire et manipuler des documents HTML et XML
-library(tidygeocoder)     # Geocodage des adresses
-library(lubridate)        # Manipuler les dates
-library(questionr)        # Modifier le nom des variables
+# Packages réellement utilisés par le traitement CNEAC.
+# xml2 est une dépendance de rvest ; questionr et tidyverse ne sont pas nécessaires.
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(rvest)
+library(tidygeocoder)
+library(lubridate)

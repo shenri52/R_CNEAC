@@ -282,7 +282,7 @@ club <- function(){
   
   # Préparer la base de donnée finale
   df_final <- df_final %>%
-              rename.variable("Nom.du.Club", "Club") %>%
+              rename(Club = Nom.du.Club) %>%
               mutate(Adresse_club = gsub(separateur_pattern, " \\1", Adresse, perl = TRUE)) %>%
               select(-Ville, -Adresse)
   

@@ -19,7 +19,7 @@ mois_fin <- 12
 liste_club <- read.csv2("data/Club.csv", sep = ",")
 
 # Préparation du code département pour les DOM
-dept_DOM <- tibble(DEP = "97", LIBELLE = "DOM")
+dept_DOM <- data.frame(DEP = "97", LIBELLE = "DOM", stringsAsFactors = FALSE)
 
 # Récupération des codes des régions et ajout du code DOM
 liste_dept <- read.csv2("data/departement_2025.csv", sep = ",") %>%
