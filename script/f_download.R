@@ -93,21 +93,19 @@ calendrier <- function(activite, discipline) {
                     paste(details_lignes, collapse = " ; "))
           }
 
-          # Mettre en forme les données en colonnes.
-          liste_concours <- liste_concours %>%
-                            separate(col = X3_nettoyee,
-                                     into = c("Jour_Date", "Type_Evenement", "Territoire", "Lieu", "Club"),
-                                     sep = "\\|",
-                                     extra = "drop",
-                                     fill = "right"
-                                    ) %>%
+          # Découper en cinq champs sans avertissement générique de tidyr.
+          # Les lignes incomplètes sont déjà signalées ci-dessus avec leur catégorie,
+          # leur mois et leur contenu ; les champs manquants restent vides.
+          champs <- str_split_fixed(liste_concours$X3_nettoyee, pattern = "\\|", n = 5)
+          colnames(champs) <- c("Jour_Date", "Type_Evenement", "Territoire", "Lieu", "Club")
+          liste_concours <- bind_cols(liste_concours, as.data.frame(champs, stringsAsFactors = FALSE)) %>%
                             mutate(across(c(Jour_Date:Club), str_trim),
                                    Jour_Date = paste0(Jour_Date, " ", str_to_lower(Mois_Concours)) %>%
                                                str_replace_all(pattern = " 0([1-9])", replacement = " \\1"),
                                    Adresse = NA,
                                    Lat = NA,
                                    Lon = NA) %>%
-                            select(-X3)
+                            select(-X3, -X3_nettoyee)
           
           # Récupération des liens vers les fiches concours
           concours <- page_mois %>%
