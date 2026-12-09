@@ -11,7 +11,8 @@ export_club <- function(df_export) {
               sep = ",",
               fileEncoding = "UTF-8",
               row.names = FALSE,
-              na = "")
+              na = "",
+              qmethod = "double")
 
   # Liste des clubs sans les DOM
   df_export <- df_export %>%
@@ -23,7 +24,8 @@ export_club <- function(df_export) {
               sep = ",",
               fileEncoding = "UTF-8",
               row.names = FALSE,
-              na = "")
+              na = "",
+              qmethod = "double")
 
   # Vérification immédiate des exports
   fichiers <- c("data/Club.csv", "result/Club_sans_DOM.csv")
@@ -52,7 +54,8 @@ export_concours <- function() {
               sep = ",",
               fileEncoding = "UTF-8",
               row.names = FALSE,
-              na = "")
+              na = "",
+              qmethod = "double")
 
   # Vérification immédiate de l'export
   if (!file.exists(chemin_export) || file.info(chemin_export)$size <= 0) {
