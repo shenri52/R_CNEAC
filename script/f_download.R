@@ -74,7 +74,8 @@ calendrier <- function(activite, discipline) {
           
           print(paste0("Début du téléchargement du mois de ", liste_concours[1,1]))
           
-          Sys.sleep(2)
+          # Pause courte entre les mois pour limiter la charge sur le site source
+          Sys.sleep(0.5)
           
           # Parcours des fiches concours
           for (f in 1:nrow(liste_concours)) {
@@ -108,7 +109,8 @@ calendrier <- function(activite, discipline) {
             liste_concours[f, "Lat"] <- lat_lon[1, 1]
             liste_concours[f, "Lon"] <- lat_lon[1, 2]
             
-            Sys.sleep(2)
+            # Pause prudente entre deux fiches : 0,75 s au lieu de 2 s
+            Sys.sleep(0.75)
             
             print(paste0("     Epreuve : ", f," - ", nrow(liste_concours)))
             
