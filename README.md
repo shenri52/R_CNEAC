@@ -39,7 +39,7 @@ Les cartes utilisent [uMap](https://umap.openstreetmap.fr/) et le fond cartograp
 
 | Fichier | Contenu |
 |---|---|
-| `result/Epreuve.csv` | Épreuves d'agility, Pass Agility et CAESC consolidées et géolocalisées. |
+| `result/Epreuve.csv` | Épreuves d'agility, Pass Agility et CAESC consolidées et géolocalisées, avec les liens vers les fiches concours (`Lien_CNEAC`) et les fiches clubs (`Lien_Club`) lorsqu'ils sont disponibles. |
 | `result/Club_sans_DOM.csv` | Liste des clubs géolocalisés, hors DOM, destinée notamment à la carte des clubs. |
 | `data/Club.csv` | Liste complète des clubs, conservée comme référence pour les traitements suivants. |
 | `data/cache_fiches_concours.csv` | Cache des informations extraites des fiches concours (adresse et coordonnées notamment), utilisé pour limiter les téléchargements répétés. |
@@ -52,21 +52,24 @@ Le programme suit plusieurs étapes :
 
 1. **Récupération des calendriers** : lecture des listes publiées sur Sportscanins pour l'année et la période concernées.
 2. **Lecture des fiches concours** : récupération des informations détaillées nécessaires à la localisation des événements.
-3. **Géolocalisation** : utilisation prioritaire des coordonnées présentes sur la fiche de l'épreuve ; à défaut, recours aux coordonnées du club, puis au géocodage de l'adresse ou du lieu de l'épreuve.
+3. **Géolocalisation** : utilisation prioritaire des coordonnées présentes sur la fiche de l'épreuve ; si elles sont absentes ou incohérentes, géocodage de l'adresse du concours, puis de sa ville ; les coordonnées du club ne sont utilisées qu'en dernier recours.
 4. **Mise à jour des clubs** : récupération et géolocalisation de la liste des clubs lors des actualisations prévues par le programme.
 5. **Export et contrôles** : génération des CSV et vérification de leur présence et de leur contenu avant publication.
 
 ### Précautions sur la localisation des épreuves
 
-Une épreuve ne se déroule pas nécessairement sur le site habituel du club organisateur. Le lieu peut également changer d'une édition à l'autre.
+Une épreuve ne se déroule pas nécessairement sur le site habituel du club organisateur. Le lieu peut également changer d'une édition à l'autre. La localisation est donc déterminée à partir des informations propres au concours, et non à partir du club par défaut.
 
-En conséquence :
-- les coordonnées propres à la fiche du concours sont prioritaires ;
-- les coordonnées du club ne servent que de solution de secours lorsque celles de l'épreuve sont absentes ;
-- la latitude et la longitude sont toujours traitées ensemble afin de ne pas créer une position incohérente ;
-- en dernier recours, le géocodage porte sur l'adresse ou le lieu de l'épreuve, et non sur le seul nom du club.
+L'ordre de priorité appliqué est le suivant :
 
-La précision de localisation est conservée dans les données afin de distinguer les coordonnées exactes, les positions de secours et les localisations estimées.
+1. **Coordonnées de la fiche du concours**, si elles sont présentes et cohérentes.
+2. **Géocodage de l'adresse du concours**, lorsque les coordonnées de la fiche sont absentes ou incohérentes.
+3. **Géocodage de la ville du concours**, si l'adresse ne permet pas de trouver une position.
+4. **Coordonnées du club organisateur**, uniquement en dernier recours, si les recherches précédentes échouent et que le club dispose de coordonnées valides.
+
+La latitude et la longitude sont toujours traitées ensemble : aucune coordonnée provenant de deux lieux différents n'est mélangée. Les positions incomplètes ou hors de la zone géographique couverte sont exclues de l'export.
+
+La colonne `precision` de `result/Epreuve.csv` indique l'origine de la localisation (coordonnées exactes, géocodage de l'adresse ou de la ville, ou position du club en dernier recours). Une position estimée ne garantit donc pas que l'épreuve se déroule exactement au point affiché.
 
 ## 🚀 Installation et exécution manuelle
 
