@@ -17,54 +17,100 @@ geocode_concours <- function(df_concours) {
            Lon_Club = clubs$Lon_Club[idx_club],
            localisation = clubs$localisation[idx_club])
 
-  # Une position n'est valide que si latitude ET longitude sont présentes.
-  # Ne jamais mélanger une coordonnée du concours avec celle du club.
-  coord_concours_valide <- !is.na(df$Lat) & !is.na(df$Lon)
-  coord_club_valide <- !is.na(df$Lat_club) & !is.na(df$Lon_Club)
-  df$precision <- ifelse(coord_concours_valide, "Exacte",
-                         ifelse(coord_club_valide, "Localisation du club (secours)",
-                                "Non géolocalisée"))
-
-  a_secourir <- which(!coord_concours_valide & coord_club_valide)
-  if (length(a_secourir) > 0) {
-    df$Lat[a_secourir] <- df$Lat_club[a_secourir]
-    df$Lon[a_secourir] <- df$Lon_Club[a_secourir]
+  # Une paire de coordonnées de concours doit être complète et cohérente
+  # avec la zone géographique couverte par la carte (France métropolitaine).
+  # Une paire incohérente est invalidée en bloc : aucune latitude/longitude
+  # ne doit être mélangée avec celle du club.
+  coord_complete <- !is.na(df$Lat) & !is.na(df$Lon)
+  coord_hors_zone <- coord_complete & (
+    df$Lat < 41 | df$Lat > 52 | df$Lon < -6 | df$Lon > 10
+  )
+  if (any(coord_hors_zone)) {
+    message(sum(coord_hors_zone),
+            " paire(s) de coordonnées de concours incohérente(s) avec la France métropolitaine ; ",
+            "géocodage de l'adresse puis de la ville.")
+    df$Lat[coord_hors_zone] <- NA_real_
+    df$Lon[coord_hors_zone] <- NA_real_
   }
 
-  # Pour les épreuves sans paire de coordonnées, géocoder l'adresse/le lieu
-  # de l'épreuve en dernier recours, jamais le nom du club seul.
-  a_geocoder <- which(!coord_concours_valide & !coord_club_valide)
+  coord_concours_valide <- coord_complete & !coord_hors_zone
+  coord_club_valide <- !is.na(df$Lat_club) & !is.na(df$Lon_Club)
+  df$precision <- ifelse(coord_concours_valide, "Exacte", "Non géolocalisée")
+
+  # Géocoder d'abord l'adresse du concours, puis la ville si l'adresse ne
+  # retourne aucune position. La localisation du club reste le dernier secours.
+  a_geocoder <- which(!coord_concours_valide)
   if (length(a_geocoder) > 0) {
-    adresse_evenement <- ifelse(
-      !is.na(df$Adresse[a_geocoder]) & nzchar(df$Adresse[a_geocoder]),
+    geocoder_liste <- function(adresses, indices, libelle) {
+      resultat <- tryCatch(
+        tidygeocoder::geocode(
+          data.frame(adresse_a_geocoder = adresses),
+          address = adresse_a_geocoder,
+          method = "arcgis",
+          lat = "latitude",
+          long = "longitude",
+          quiet = TRUE
+        ),
+        error = function(e) {
+          message("Géocodage ", libelle, " indisponible : ", conditionMessage(e))
+          data.frame(latitude = rep(NA_real_, length(indices)),
+                     longitude = rep(NA_real_, length(indices)))
+        }
+      )
+      lat <- suppressWarnings(as.numeric(resultat$latitude))
+      lon <- suppressWarnings(as.numeric(resultat$longitude))
+      ok <- !is.na(lat) & !is.na(lon) &
+        lat >= 41 & lat <= 52 & lon >= -6 & lon <= 10
+      list(lat = lat, lon = lon, ok = ok)
+    }
+
+    adresse <- ifelse(
+      !is.na(df$Adresse[a_geocoder]) & nzchar(str_trim(df$Adresse[a_geocoder])),
       df$Adresse[a_geocoder],
-      df$Lieu[a_geocoder]
+      NA_character_
     )
-    adresse_evenement <- paste0(adresse_evenement, ", France")
-    geocode_resultat <- tryCatch(
-      tidygeocoder::geocode(
-        data.frame(adresse_evenement = adresse_evenement),
-        address = adresse_evenement,
-        method = "arcgis",
-        lat = "latitude",
-        long = "longitude",
-        quiet = TRUE
-      ),
-      error = function(e) {
-        message("Géocodage des lieux d'épreuves indisponible : ", conditionMessage(e))
-        data.frame(latitude = rep(NA_real_, length(a_geocoder)),
-                   longitude = rep(NA_real_, length(a_geocoder)))
-      }
-    )
-    nouvelles_lat <- suppressWarnings(as.numeric(geocode_resultat$latitude))
-    nouvelles_lon <- suppressWarnings(as.numeric(geocode_resultat$longitude))
-    succes <- !is.na(nouvelles_lat) & !is.na(nouvelles_lon)
-    df$Lat[a_geocoder] <- NA_real_
-    df$Lon[a_geocoder] <- NA_real_
-    df$Lat[a_geocoder[succes]] <- nouvelles_lat[succes]
-    df$Lon[a_geocoder[succes]] <- nouvelles_lon[succes]
-    df$precision[a_geocoder] <- ifelse(succes, "Estimée (géocodage lieu épreuve)",
-                                       "Non géolocalisée")
+    adresse <- ifelse(is.na(adresse), df$Lieu[a_geocoder], adresse)
+    adresse <- paste0(adresse, ", France")
+    resultat_adresse <- geocoder_liste(adresse, a_geocoder, "de l'adresse du concours")
+
+    succes_adresse <- resultat_adresse$ok
+    df$Lat[a_geocoder[succes_adresse]] <- resultat_adresse$lat[succes_adresse]
+    df$Lon[a_geocoder[succes_adresse]] <- resultat_adresse$lon[succes_adresse]
+    df$precision[a_geocoder[succes_adresse]] <- "Estimée (géocodage adresse concours)"
+
+    a_ville <- a_geocoder[!succes_adresse]
+    if (length(a_ville) > 0) {
+      villes <- paste0(df$Lieu[a_ville], ", France")
+      resultat_ville <- geocoder_liste(villes, a_ville, "de la ville du concours")
+      succes_ville <- resultat_ville$ok
+      df$Lat[a_ville[succes_ville]] <- resultat_ville$lat[succes_ville]
+      df$Lon[a_ville[succes_ville]] <- resultat_ville$lon[succes_ville]
+      df$precision[a_ville[succes_ville]] <- "Approximative (géocodage ville du concours)"
+
+      a_club <- a_ville[!succes_ville]
+    } else {
+      a_club <- integer(0)
+    }
+
+    # Dernier recours seulement : coordonnées du club, sans mélanger les paires.
+    a_club <- a_club[coord_club_valide[a_club]]
+    if (length(a_club) > 0) {
+      df$Lat[a_club] <- df$Lat_club[a_club]
+      df$Lon[a_club] <- df$Lon_Club[a_club]
+      df$precision[a_club] <- "Localisation du club (dernier secours)"
+    }
+  }
+
+  # Ne jamais exporter de position incomplète ou hors de la zone attendue.
+  position_finale_valide <- !is.na(df$Lat) & !is.na(df$Lon) &
+    df$Lat >= 41 & df$Lat <= 52 & df$Lon >= -6 & df$Lon <= 10
+  lignes_invalides <- which(!position_finale_valide)
+  if (length(lignes_invalides) > 0) {
+    message(length(lignes_invalides),
+            " épreuve(s) sans position exploitable après géocodage ; elles seront exclues de l'export.")
+    df$Lat[lignes_invalides] <- NA_real_
+    df$Lon[lignes_invalides] <- NA_real_
+    df$precision[lignes_invalides] <- "Non géolocalisée"
   }
 
   df %>% select(-Lat_club, -Lon_Club, -localisation)
