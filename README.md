@@ -11,7 +11,7 @@ Il permet également de constituer une liste géolocalisée des clubs canins.
 
 ## 🗺️ Cartes
 
-Les cartes sont déjà créées sur uMap. **Le raccordement aux fichiers CSV n'est pas encore opérationnel** : les liens ci-dessous permettent de consulter les cartes, mais les données automatisées n'y sont pas encore affichées ou actualisées.
+Les deux cartes uMap sont désormais reliées aux fichiers CSV publiés dans ce dépôt. Elles affichent donc les données générées par le traitement CNEAC et se mettent à jour lorsque GitHub Actions publie une nouvelle version des fichiers.
 
 | Carte | Lien |
 |---|---|
@@ -101,7 +101,7 @@ Les dépendances R sont installées à partir de `DESCRIPTION`, avec mise en cac
 - **Géocodage incrémental des clubs** : réutilisation des coordonnées lorsque l'identifiant du club et son adresse n'ont pas changé ; géocodage limité aux nouveaux clubs ou aux adresses modifiées.
 - **Amélioration de la localisation des épreuves** : priorité aux coordonnées propres à chaque concours, avec recours progressif à des solutions de secours sans supposer que l'épreuve se déroule chez le club.
 - **Allègement des dépendances R** : remplacement de bibliothèques trop générales par la liste des packages réellement utilisés et mise en cache de leur installation dans GitHub Actions.
-- **Création des cartes uMap** : préparation d'une carte des épreuves et d'une carte des clubs ; leur liaison aux CSV reste à effectuer.
+- **Publication dans uMap** : raccordement des cartes des épreuves et des clubs aux fichiers CSV générés par le traitement.
 
 ## 🔗 Ressources
 
