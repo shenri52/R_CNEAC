@@ -17,18 +17,23 @@ geocode_concours <- function(df_concours) {
            Lon_Club = clubs$Lon_Club[idx_club],
            localisation = clubs$localisation[idx_club])
 
-  # Les coordonnées de la fiche concours sont prioritaires.
-  # Celles du club ne servent que de secours si une coordonnée manque.
-  manque_initial <- is.na(df$Lat) | is.na(df$Lon)
-  df <- df %>%
-    mutate(Lat = coalesce(Lat, Lat_club),
-           Lon = coalesce(Lon, Lon_Club),
-           precision = ifelse(manque_initial & !is.na(Lat) & !is.na(Lon),
-                              "Localisation du club (secours)", "Exacte"))
+  # Une position n'est valide que si latitude ET longitude sont présentes.
+  # Ne jamais mélanger une coordonnée du concours avec celle du club.
+  coord_concours_valide <- !is.na(df$Lat) & !is.na(df$Lon)
+  coord_club_valide <- !is.na(df$Lat_club) & !is.na(df$Lon_Club)
+  df$precision <- ifelse(coord_concours_valide, "Exacte",
+                         ifelse(coord_club_valide, "Localisation du club (secours)",
+                                "Non géolocalisée"))
 
-  # En dernier recours, géocoder le lieu/adresse de l'épreuve, jamais le nom
-  # du club seul. Cela évite de placer systématiquement l'épreuve au club.
-  a_geocoder <- which(is.na(df$Lat) | is.na(df$Lon))
+  a_secourir <- which(!coord_concours_valide & coord_club_valide)
+  if (length(a_secourir) > 0) {
+    df$Lat[a_secourir] <- df$Lat_club[a_secourir]
+    df$Lon[a_secourir] <- df$Lon_Club[a_secourir]
+  }
+
+  # Pour les épreuves sans paire de coordonnées, géocoder l'adresse/le lieu
+  # de l'épreuve en dernier recours, jamais le nom du club seul.
+  a_geocoder <- which(!coord_concours_valide & !coord_club_valide)
   if (length(a_geocoder) > 0) {
     adresse_evenement <- ifelse(
       !is.na(df$Adresse[a_geocoder]) & nzchar(df$Adresse[a_geocoder]),
@@ -51,12 +56,15 @@ geocode_concours <- function(df_concours) {
                    longitude = rep(NA_real_, length(a_geocoder)))
       }
     )
-    df$Lat[a_geocoder] <- coalesce(df$Lat[a_geocoder], suppressWarnings(as.numeric(geocode_resultat$latitude)))
-    df$Lon[a_geocoder] <- coalesce(df$Lon[a_geocoder], suppressWarnings(as.numeric(geocode_resultat$longitude)))
-    df$precision[a_geocoder] <- ifelse(
-      !is.na(df$Lat[a_geocoder]) & !is.na(df$Lon[a_geocoder]),
-      "Estimée (géocodage lieu épreuve)", "Non géolocalisée"
-    )
+    nouvelles_lat <- suppressWarnings(as.numeric(geocode_resultat$latitude))
+    nouvelles_lon <- suppressWarnings(as.numeric(geocode_resultat$longitude))
+    succes <- !is.na(nouvelles_lat) & !is.na(nouvelles_lon)
+    df$Lat[a_geocoder] <- NA_real_
+    df$Lon[a_geocoder] <- NA_real_
+    df$Lat[a_geocoder[succes]] <- nouvelles_lat[succes]
+    df$Lon[a_geocoder[succes]] <- nouvelles_lon[succes]
+    df$precision[a_geocoder] <- ifelse(succes, "Estimée (géocodage lieu épreuve)",
+                                       "Non géolocalisée")
   }
 
   df %>% select(-Lat_club, -Lon_Club, -localisation)
