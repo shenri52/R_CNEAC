@@ -21,7 +21,7 @@ if(mois_debut %in% c(1, 3, 6, 9) & month(Sys.Date()) <= 11) {
   # Exporter les nouvelles données
   export_club(geocodage_club)
   
-  # Optimisation mémoire
+  # Libérer les références aux objets intermédiaires ; R gère automatiquement le ramasse-miettes.
   remove(les_clubs, geocodage_club, club, geocode_club, export_club, url_club)
   gc()
   
