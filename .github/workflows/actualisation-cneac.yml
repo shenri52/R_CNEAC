@@ -70,7 +70,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -- data/Club.csv result/Club_sans_DOM.csv result/Epreuve.csv
+          git add -- data/Club.csv data/cache_fiches_concours.csv result/Club_sans_DOM.csv result/Epreuve.csv
 
           if ! git diff --cached --quiet; then
             git commit -m "Actualisation automatique des données CNEAC"

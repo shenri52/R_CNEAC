@@ -1,3 +1,45 @@
+# Cache persistant des fiches concours (la liste du calendrier reste la source de vérité).
+lire_cache_concours <- function() {
+  chemin <- "data/cache_fiches_concours.csv"
+  colonnes <- c("Lien_CNEAC", "Adresse", "Lat", "Lon", "Date_maj_fiche")
+  if (!file.exists(chemin)) {
+    return(as.data.frame(setNames(replicate(length(colonnes), character(0), simplify = FALSE), colonnes)))
+  }
+  cache <- read.csv(chemin, stringsAsFactors = FALSE, colClasses = "character", na.strings = c("", "NA"))
+  manquantes <- setdiff(colonnes, names(cache))
+  for (nom in manquantes) cache[[nom]] <- NA_character_
+  cache <- cache[, colonnes, drop = FALSE]
+  cache <- cache[!is.na(cache$Lien_CNEAC) & nzchar(cache$Lien_CNEAC), , drop = FALSE]
+  cache[!duplicated(cache$Lien_CNEAC, fromLast = TRUE), , drop = FALSE]
+}
+
+extraire_fiche_concours <- function(url) {
+  page <- read_html(url)
+  fiche <- page %>% html_node("body") %>% html_text(trim = TRUE)
+  adresse_pattern <- "Adresse\\s*:\\s*(.*?)(?=\\s*Coordonnées GPS|\\s*GT Informatique et Licences)"
+  coordonnees_pattern <- "Coordonnées GPS\\s*:\\s*(.*?)(?=\\s*GT Informatique et Licences|\\s*partenaires)"
+  adresse <- str_match(fiche, adresse_pattern)[, 2] %>% str_trim() %>%
+    str_replace_all("\\s{2,}", " ")
+  gps <- str_match(fiche, coordonnees_pattern)[, 2] %>% str_trim()
+  lat_lon <- str_split(gps, "\\s*,\\s*", simplify = TRUE)
+  lat <- if (ncol(lat_lon) >= 1 && nrow(lat_lon) >= 1) lat_lon[1, 1] else NA_character_
+  lon <- if (ncol(lat_lon) >= 2 && nrow(lat_lon) >= 1) lat_lon[1, 2] else NA_character_
+  if (identical(adresse, character(0)) || length(adresse) == 0) adresse <- NA_character_
+  if (is.na(adresse) || !nzchar(adresse)) adresse <- NA_character_
+  if (is.na(lat) || !nzchar(lat)) lat <- NA_character_
+  if (is.na(lon) || !nzchar(lon)) lon <- NA_character_
+  data.frame(Adresse = adresse, Lat = lat, Lon = lon, stringsAsFactors = FALSE)
+}
+
+ecrire_cache_concours <- function(cache) {
+  dir.create("data", recursive = TRUE, showWarnings = FALSE)
+  temporaire <- "data/cache_fiches_concours.csv.tmp"
+  write.csv(cache, temporaire, row.names = FALSE, fileEncoding = "UTF-8", na = "")
+  if (!file.rename(temporaire, "data/cache_fiches_concours.csv")) {
+    stop("Impossible de remplacer le cache des fiches concours.")
+  }
+}
+
 # Fonction : récupération du calendrier des épreuves
 
 calendrier <- function(activite, discipline) {
@@ -77,45 +119,69 @@ calendrier <- function(activite, discipline) {
           # Pause courte entre les mois pour limiter la charge sur le site source
           Sys.sleep(0.5)
           
-          # Parcours des fiches concours
-          for (f in 1:nrow(liste_concours)) {
-            
-            # Lecture de la page
-            page_concours <- read_html(liste_concours[f, "Lien_CNEAC"])
-            
-            # Extraire tout le texte de la page html et nettoyer les espaces
-            fiche <- page_concours %>%
-                     html_node("body") %>%
-                     html_text(trim = TRUE)
-            
-            # Pattern pour l'Adresse: cherche "Adresse : " suivi de n'importe quel contenu jusqu'à "Coordonnées GPS"
-            adresse_pattern <- "Adresse\\s*:\\s*(.*?)(?=\\s*Coordonnées GPS|\\s*GT Informatique et Licences)"
-            
-            # Récupérer l'adresse à l'aide du pattern
-            adresse <- str_match(fiche, adresse_pattern)[, 2] %>% str_trim() %>%
-                                 str_replace_all(pattern = "\\s{2,}", replacement = " ")
-            
-            # Pattern pour les Coordonnées GPS: cherche "Coordonnées GPS : " uivi de n'importe quel contenu jusqu'à "GT Informatique et Licences"
-            coordonnees_pattern <- "Coordonnées GPS\\s*:\\s*(.*?)(?=\\s*GT Informatique et Licences|\\s*partenaires)"
-            
-            # Récupérer les coordonnées à l'aide du pattern
-            coordonnees_brutes <- str_match(fiche, coordonnees_pattern)[, 2] %>% str_trim()
-                                  
-            # Séparer les deux coordonnées par la virgule
-            lat_lon <- str_split(coordonnees_brutes, "\\s*,\\s*", simplify = TRUE)
-
-            # Ajouter les informationsà la liste des concours
-            liste_concours[f, "Adresse"] <- adresse
-            liste_concours[f, "Lat"] <- lat_lon[1, 1]
-            liste_concours[f, "Lon"] <- lat_lon[1, 2]
-            
-            # Pause prudente entre deux fiches : 0,75 s au lieu de 2 s
-            Sys.sleep(0.75)
-            
-            print(paste0("     Epreuve : ", f," - ", nrow(liste_concours)))
-            
+          # La liste mensuelle est toujours téléchargée ; seules les fiches nouvelles
+          # ou anciennes de plus de 30 jours sont relues.
+          cache_fiches <- lire_cache_concours()
+          if (length(unique(liste_concours$Lien_CNEAC)) != nrow(liste_concours)) {
+            stop("Liens de fiches concours dupliqués pour ", activite, " / mois ", m)
           }
-          
+
+          for (f in seq_len(nrow(liste_concours))) {
+            url_fiche <- liste_concours$Lien_CNEAC[f]
+            idx_cache <- match(url_fiche, cache_fiches$Lien_CNEAC)
+            date_cache <- if (!is.na(idx_cache)) suppressWarnings(as.Date(cache_fiches$Date_maj_fiche[idx_cache])) else as.Date(NA)
+            cache_recent <- !is.na(date_cache) && as.integer(Sys.Date() - date_cache) <= 30
+
+            if (cache_recent) {
+              details <- cache_fiches[idx_cache, c("Adresse", "Lat", "Lon"), drop = FALSE]
+            } else {
+              details <- tryCatch(
+                extraire_fiche_concours(url_fiche),
+                error = function(e) {
+                  if (!is.na(idx_cache)) {
+                    message("Fiche temporairement inaccessible, cache précédent conservé : ", url_fiche)
+                    cache_fiches[idx_cache, c("Adresse", "Lat", "Lon"), drop = FALSE]
+                  } else {
+                    stop("Impossible de lire une nouvelle fiche concours : ", url_fiche,
+                         " — ", conditionMessage(e))
+                  }
+                }
+              )
+
+              # Ne pas remplacer un détail existant par des champs vides lors
+              # d'une réponse incomplète du site.
+              if (!is.na(idx_cache)) {
+                for (champ in c("Adresse", "Lat", "Lon")) {
+                  valeur_nouvelle <- details[[champ]][1]
+                  if (is.na(valeur_nouvelle) || !nzchar(valeur_nouvelle)) {
+                    details[[champ]][1] <- cache_fiches[[champ]][idx_cache]
+                  }
+                }
+              }
+
+              ligne_cache <- data.frame(
+                Lien_CNEAC = url_fiche,
+                Adresse = details$Adresse[1],
+                Lat = details$Lat[1],
+                Lon = details$Lon[1],
+                Date_maj_fiche = as.character(Sys.Date()),
+                stringsAsFactors = FALSE
+              )
+              if (is.na(idx_cache)) {
+                cache_fiches <- bind_rows(cache_fiches, ligne_cache)
+              } else {
+                cache_fiches[idx_cache, names(ligne_cache)] <- ligne_cache[1, ]
+              }
+              ecrire_cache_concours(cache_fiches)
+              Sys.sleep(0.75)
+            }
+
+            liste_concours$Adresse[f] <- details$Adresse[1]
+            liste_concours$Lat[f] <- details$Lat[1]
+            liste_concours$Lon[f] <- details$Lon[1]
+            print(paste0("     Epreuve : ", f, " - ", nrow(liste_concours)))
+          }
+
           # Fusionner les mois
           if(!is.null(df_final)) {
               df_final <- bind_rows(df_final, liste_concours)

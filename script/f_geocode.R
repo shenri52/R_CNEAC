@@ -1,74 +1,127 @@
-##### Geocodage des clubs
-
+##### Géocodage des concours
 geocode_concours <- function(df_concours) {
-  
-  # Modifier le type des champs latitude et longitude
-  df_concours <- df_concours %>%
-                 mutate(Lat = as.numeric(Lat),
-                        Lon = as.numeric(Lon)) %>%
-                 left_join(liste_club, by = c("Club" = "Club"), copy = FALSE) %>%
-                 # Les coordonnées des clubs peuvent être importées comme texte
-                 mutate(Lat_club = suppressWarnings(as.numeric(as.character(Lat_club))),
-                        Lon_Club = suppressWarnings(as.numeric(as.character(Lon_Club))))
-  
-  # Filtrer les concours sans coordonnées
-  df_ss_coord <- df_concours %>%
-                 filter(is.na(Lat) | Lat == 0 | is.na(Lon) | Lon == 0)
-  
-  # Ajout des coordonnées du club
-  if(nrow(df_ss_coord) >= 1) {
-      df_ss_coord <- df_ss_coord %>%
-                     mutate(Lat = as.numeric(ifelse(is.na(Lat) | Lat == 0, coalesce(Lat_club, 0), Lat)),
-                            Lon = as.numeric(ifelse(is.na(Lon) | Lon == 0, coalesce(Lon_Club, 0), Lon)),
-                            precision = localisation
-                            )
+
+  # Les noms de clubs ne sont pas toujours uniques : on évite un join qui
+  # pourrait multiplier les épreuves et on ne prend qu'une correspondance.
+  clubs <- liste_club %>%
+    mutate(Lat_club = suppressWarnings(as.numeric(as.character(Lat_club))),
+           Lon_Club = suppressWarnings(as.numeric(as.character(Lon_Club))))
+  idx_club <- match(df_concours$Club, clubs$Club)
+
+  df <- df_concours %>%
+    mutate(Lat = suppressWarnings(as.numeric(as.character(Lat))),
+           Lon = suppressWarnings(as.numeric(as.character(Lon))),
+           Lat = na_if(Lat, 0),
+           Lon = na_if(Lon, 0),
+           Lat_club = clubs$Lat_club[idx_club],
+           Lon_Club = clubs$Lon_Club[idx_club])
+
+  # Les coordonnées de la fiche concours sont prioritaires.
+  # Celles du club ne servent que de secours si une coordonnée manque.
+  manque_initial <- is.na(df$Lat) | is.na(df$Lon)
+  df <- df %>%
+    mutate(Lat = coalesce(Lat, Lat_club),
+           Lon = coalesce(Lon, Lon_Club),
+           precision = ifelse(manque_initial & !is.na(Lat) & !is.na(Lon),
+                              "Localisation du club (secours)", "Exacte"))
+
+  # En dernier recours, géocoder le lieu/adresse de l'épreuve, jamais le nom
+  # du club seul. Cela évite de placer systématiquement l'épreuve au club.
+  a_geocoder <- which(is.na(df$Lat) | is.na(df$Lon))
+  if (length(a_geocoder) > 0) {
+    adresse_evenement <- ifelse(
+      !is.na(df$Adresse[a_geocoder]) & nzchar(df$Adresse[a_geocoder]),
+      df$Adresse[a_geocoder],
+      df$Lieu[a_geocoder]
+    )
+    adresse_evenement <- paste0(adresse_evenement, ", France")
+    geocode_resultat <- tryCatch(
+      tidygeocoder::geocode(
+        data.frame(adresse_evenement = adresse_evenement),
+        address = adresse_evenement,
+        method = "arcgis",
+        lat = "latitude",
+        long = "longitude",
+        quiet = TRUE
+      ),
+      error = function(e) {
+        message("Géocodage des lieux d'épreuves indisponible : ", conditionMessage(e))
+        data.frame(latitude = rep(NA_real_, length(a_geocoder)),
+                   longitude = rep(NA_real_, length(a_geocoder)))
+      }
+    )
+    df$Lat[a_geocoder] <- coalesce(df$Lat[a_geocoder], suppressWarnings(as.numeric(geocode_resultat$latitude)))
+    df$Lon[a_geocoder] <- coalesce(df$Lon[a_geocoder], suppressWarnings(as.numeric(geocode_resultat$longitude)))
+    df$precision[a_geocoder] <- ifelse(
+      !is.na(df$Lat[a_geocoder]) & !is.na(df$Lon[a_geocoder]),
+      "Estimée (géocodage lieu épreuve)", "Non géolocalisée"
+    )
   }
-  
-  # Récupérer les concours non raccrocher à la liste des club
-  df_ss_coord2 <- df_ss_coord %>%
-                  filter(Lat == 0)
-  
-  # Retirer les concours non raccrocher
-  df_ss_coord <- df_ss_coord %>%
-                 filter(Lat != 0)
-  
-  
-  # Géocoder par la nom
-  if(nrow(df_ss_coord2) >= 1) {
-        df_ss_coord2 <- df_ss_coord2 %>%
-                        mutate(precision = "Médiocre (géocodage nom)",
-                               adresse2 = paste0(Club, ", ", Lieu, ", ", "France")) %>%
-                        geocode(address = adresse2, method = 'arcgis', lat = latitude, long = longitude) %>%
-                        mutate(Lat = as.numeric(latitude),
-                               Lon = as.numeric(longitude)
-                               ) %>%
-                        select(-latitude, -longitude, -adresse2)
-  }
-  
-  # Filtrer les adresses avec coordonnées
-  df_avec_coord <- df_concours %>%
-                   filter(!is.na(Lat), Lat != 0, !is.na(Lon), Lon != 0) %>%
-                   mutate(precision = "Exacte")
-  
-  # Réasambler les adresses
-  df_coord <- bind_rows(df_avec_coord, df_ss_coord) %>%
-              bind_rows(df_ss_coord2) %>%
-              select(-Lat_club, -Lon_Club, -localisation)
-  
-  return(df_coord)
+
+  df %>% select(-Lat_club, -Lon_Club, -localisation)
 }
 
-##### Geocodage des clubs
-
+##### Géocodage incrémental des clubs
 geocode_club <- function(df_concours) {
-  
-    # Géocodage des adresses (beaucoup de club ont des coordonnées erronées)
-    df_final <- df_concours %>%
-                mutate(localisation = "Estimée (géocodage adresse)",
-                       adresse2 = paste0(Club, ", ", Adresse_club, ", ", str_sub(Dept_Club, 6), ", ", "France")) %>%
-                geocode(address = adresse2, method = 'arcgis', lat = Lat_club, long = Lon_Club) %>%
-                select(-adresse2)
-    
-    return(df_final)
-    
+
+  anciens <- liste_club
+  extraire_id <- function(x) {
+    id <- str_match(x, "[?&]club=([^&]+)")[, 2]
+    ifelse(is.na(id) | !nzchar(id), x, id)
+  }
+
+  df <- df_concours %>%
+    mutate(id_club_source = extraire_id(Lien_Club),
+           adresse_compare = str_to_upper(str_squish(coalesce(Adresse_club, ""))))
+
+  anciens <- anciens %>%
+    mutate(id_club_source = extraire_id(Lien_Club),
+           adresse_compare = str_to_upper(str_squish(coalesce(Adresse_club, ""))),
+           Lat_club = suppressWarnings(as.numeric(as.character(Lat_club))),
+           Lon_Club = suppressWarnings(as.numeric(as.character(Lon_Club))))
+
+  idx <- match(df$id_club_source, anciens$id_club_source)
+  meme_adresse <- !is.na(idx) & df$adresse_compare == anciens$adresse_compare[idx]
+  df$Lat_club <- NA_real_
+  df$Lon_Club <- NA_real_
+  df$localisation <- NA_character_
+  df$Lat_club[meme_adresse] <- anciens$Lat_club[idx[meme_adresse]]
+  df$Lon_Club[meme_adresse] <- anciens$Lon_Club[idx[meme_adresse]]
+  df$localisation[meme_adresse] <- anciens$localisation[idx[meme_adresse]]
+
+  a_geocoder <- which(!meme_adresse | is.na(df$Lat_club) | is.na(df$Lon_Club))
+  if (length(a_geocoder) > 0) {
+    adresses <- paste0(df$Club[a_geocoder], ", ", df$Adresse_club[a_geocoder],
+                       ", ", str_sub(df$Dept_Club[a_geocoder], 6), ", France")
+    resultat <- tryCatch(
+      tidygeocoder::geocode(
+        data.frame(adresse2 = adresses),
+        address = adresse2,
+        method = "arcgis",
+        lat = "latitude",
+        long = "longitude",
+        quiet = TRUE
+      ),
+      error = function(e) {
+        message("Géocodage des nouveaux clubs/adresses modifiées indisponible : ", conditionMessage(e))
+        data.frame(latitude = rep(NA_real_, length(a_geocoder)),
+                   longitude = rep(NA_real_, length(a_geocoder)))
+      }
+    )
+    nouvelles_lat <- suppressWarnings(as.numeric(resultat$latitude))
+    nouvelles_lon <- suppressWarnings(as.numeric(resultat$longitude))
+    succes <- !is.na(nouvelles_lat) & !is.na(nouvelles_lon)
+    df$Lat_club[a_geocoder[succes]] <- nouvelles_lat[succes]
+    df$Lon_Club[a_geocoder[succes]] <- nouvelles_lon[succes]
+    df$localisation[a_geocoder[succes]] <- "Estimée (géocodage adresse)"
+
+    # Si l'adresse a changé et que le géocodage échoue, ne pas réutiliser
+    # silencieusement les coordonnées de l'ancienne adresse.
+    echec <- a_geocoder[!succes]
+    df$Lat_club[echec] <- NA_real_
+    df$Lon_Club[echec] <- NA_real_
+    df$localisation[echec] <- "Non géolocalisée"
+  }
+
+  df %>% select(-id_club_source, -adresse_compare)
 }
