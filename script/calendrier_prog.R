@@ -27,6 +27,10 @@ if(mois_debut %in% c(1, 3, 6, 9) & month(Sys.Date()) <= 11) {
   
 } else {
   
+  # Même sans actualisation du référentiel, régénérer le CSV destiné
+  # à la carte à partir de la dernière liste de clubs connue.
+  export_club(liste_club)
+  
   # Optimisation mémoire
   remove(geocode_club, export_club, club, url_club)
   gc()
