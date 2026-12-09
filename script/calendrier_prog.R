@@ -23,7 +23,6 @@ if(mois_debut %in% c(1, 3, 6, 9) & month(Sys.Date()) <= 11) {
   
   # Libérer les références aux objets intermédiaires ; R gère automatiquement le ramasse-miettes.
   remove(les_clubs, geocodage_club, club, geocode_club, export_club, url_club)
-  gc()
   
 } else {
   
@@ -33,7 +32,6 @@ if(mois_debut %in% c(1, 3, 6, 9) & month(Sys.Date()) <= 11) {
   
   # Optimisation mémoire
   remove(geocode_club, export_club, club, url_club)
-  gc()
   
 }
 
@@ -45,7 +43,6 @@ geocodage_concours <- geocode_concours(les_concours)
 
 # Optimisation mémoire
 remove(les_concours)
-gc()
 Sys.sleep(2)
 
 # Lister les pass
@@ -54,7 +51,6 @@ geocodage_pass <- geocode_concours(les_pass)
 
 # Optimisation mémoire
 remove(les_pass)
-gc()
 Sys.sleep(2)
 
 # Lister les CAESC
@@ -63,7 +59,6 @@ geocodage_caesc <- geocode_concours(les_caesc)
 
 # Optimisation mémoire
 remove(les_caesc, liste_dept)
-gc()
 
 # Export des épreuves
 export_concours()
