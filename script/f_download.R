@@ -74,32 +74,39 @@ calendrier <- function(activite, discipline) {
                             select(X3) %>%
                             mutate(Mois_Concours = first(X3)) %>%
                             slice(-1)
-        
-          # Création de la liste des concours                  
+
+          # Normaliser les séparateurs avant de contrôler les lignes atypiques.
           liste_concours <- liste_concours %>%
-                            mutate(# Remplacer toutes les séquences de plus de 2 esapces - plus de 2 espaces par |
-                                   X3_nettoyee = str_replace_all(X3,pattern = "\\s{2,}-\\s{2,}", replacement = "|") %>%
-                                   # Remplacer  toutes les séquences de 1 esapces - plus de 2 espaces par |
-                                   str_replace_all(pattern = "\\s{1,}-\\s{2,}", replacement = "|") %>%
-                                   # Remplacer toutes les séquences de plus de 2 esapces par |
-                                   str_replace_all(pattern = "\\s{2,}", replacement = "|")
-                                  ) %>%
-                            # Mettre en forme les données en colonne
+                            mutate(X3_nettoyee = str_replace_all(X3, pattern = "\\s{2,}-\\s{2,}", replacement = "|") %>%
+                                      str_replace_all(pattern = "\\s{1,}-\\s{2,}", replacement = "|") %>%
+                                      str_replace_all(pattern = "\\s{2,}", replacement = "|"))
+
+          nb_pieces <- str_count(liste_concours$X3_nettoyee, fixed("|")) + 1
+          lignes_atypiques <- which(nb_pieces != 5)
+          if (length(lignes_atypiques) > 0) {
+            details_lignes <- vapply(lignes_atypiques, function(i) {
+              paste0("ligne ", i + 1, " [", nb_pieces[i], " champs] : ",
+                     str_sub(liste_concours$X3[i], 1, 220))
+            }, character(1))
+            message("[", activite, " | ", liste_concours$Mois_Concours[1],
+                    "] Attention : format atypique dans le calendrier : ",
+                    paste(details_lignes, collapse = " ; "))
+          }
+
+          # Mettre en forme les données en colonnes.
+          liste_concours <- liste_concours %>%
                             separate(col = X3_nettoyee,
                                      into = c("Jour_Date", "Type_Evenement", "Territoire", "Lieu", "Club"),
                                      sep = "\\|",
-                                     extra = "drop" # Important si la ligne contient plus de 5 séparateurs
+                                     extra = "drop",
+                                     fill = "right"
                                     ) %>%
-                            # Nettoyage final des valeurs des nouvelles colonnes
-                            mutate(# Supprimer les espaces inutiles en début et fin de chaque nouvelle colonne
-                                   across(c(Jour_Date:Club), str_trim),
-                                   # Remplacer les 01, 02, 03 ... par 1, 2, 3...
+                            mutate(across(c(Jour_Date:Club), str_trim),
                                    Jour_Date = paste0(Jour_Date, " ", str_to_lower(Mois_Concours)) %>%
                                                str_replace_all(pattern = " 0([1-9])", replacement = " \\1"),
                                    Adresse = NA,
                                    Lat = NA,
-                                   Lon = NA
-                                  ) %>%
+                                   Lon = NA) %>%
                             select(-X3)
           
           # Récupération des liens vers les fiches concours
@@ -114,7 +121,8 @@ calendrier <- function(activite, discipline) {
           # Ajouter les liens à la liste des concours
           liste_concours <- bind_cols(liste_concours, concours)
           
-          print(paste0("Début du téléchargement du mois de ", liste_concours[1,1]))
+          message("[", activite, if (discipline != "Aucune") paste0(" / ", discipline) else "",
+                  "] Lecture du calendrier — ", liste_concours$Mois_Concours[1])
           
           # Pause courte entre les mois pour limiter la charge sur le site source
           Sys.sleep(0.5)
@@ -183,7 +191,18 @@ calendrier <- function(activite, discipline) {
             liste_concours$Adresse[f] <- details$Adresse[1]
             liste_concours$Lat[f] <- details$Lat[1]
             liste_concours$Lon[f] <- details$Lon[1]
-            print(paste0("     Epreuve : ", f, " - ", nrow(liste_concours)))
+            statut_fiche <- if (cache_recent) {
+              paste0("cache réutilisé (", as.integer(Sys.Date() - date_cache), " j)")
+            } else if (!lecture_ok) {
+              "ancien cache conservé après erreur de lecture"
+            } else if (is.na(idx_cache)) {
+              "nouvelle fiche téléchargée et mise en cache"
+            } else {
+              "fiche actualisée et cache mis à jour"
+            }
+            message(sprintf("  [%s / %s] Fiche %d/%d — %s",
+                            activite, liste_concours$Mois_Concours[1],
+                            f, nrow(liste_concours), statut_fiche))
           }
 
           # Fusionner les mois
