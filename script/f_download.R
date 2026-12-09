@@ -132,12 +132,14 @@ calendrier <- function(activite, discipline) {
             date_cache <- if (!is.na(idx_cache)) suppressWarnings(as.Date(cache_fiches$Date_maj_fiche[idx_cache])) else as.Date(NA)
             cache_recent <- !is.na(date_cache) && as.integer(Sys.Date() - date_cache) <= 30
 
+            lecture_ok <- TRUE
             if (cache_recent) {
               details <- cache_fiches[idx_cache, c("Adresse", "Lat", "Lon"), drop = FALSE]
             } else {
               details <- tryCatch(
                 extraire_fiche_concours(url_fiche),
                 error = function(e) {
+                  lecture_ok <<- FALSE
                   if (!is.na(idx_cache)) {
                     message("Fiche temporairement inaccessible, cache précédent conservé : ", url_fiche)
                     cache_fiches[idx_cache, c("Adresse", "Lat", "Lon"), drop = FALSE]
@@ -159,20 +161,22 @@ calendrier <- function(activite, discipline) {
                 }
               }
 
-              ligne_cache <- data.frame(
-                Lien_CNEAC = url_fiche,
-                Adresse = details$Adresse[1],
-                Lat = details$Lat[1],
-                Lon = details$Lon[1],
-                Date_maj_fiche = as.character(Sys.Date()),
-                stringsAsFactors = FALSE
-              )
-              if (is.na(idx_cache)) {
-                cache_fiches <- bind_rows(cache_fiches, ligne_cache)
-              } else {
-                cache_fiches[idx_cache, names(ligne_cache)] <- ligne_cache[1, ]
+              if (lecture_ok) {
+                ligne_cache <- data.frame(
+                  Lien_CNEAC = url_fiche,
+                  Adresse = details$Adresse[1],
+                  Lat = details$Lat[1],
+                  Lon = details$Lon[1],
+                  Date_maj_fiche = as.character(Sys.Date()),
+                  stringsAsFactors = FALSE
+                )
+                if (is.na(idx_cache)) {
+                  cache_fiches <- bind_rows(cache_fiches, ligne_cache)
+                } else {
+                  cache_fiches[idx_cache, names(ligne_cache)] <- ligne_cache[1, ]
+                }
+                ecrire_cache_concours(cache_fiches)
               }
-              ecrire_cache_concours(cache_fiches)
               Sys.sleep(0.75)
             }
 
