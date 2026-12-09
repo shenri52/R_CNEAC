@@ -15,7 +15,8 @@ geocode_concours <- function(df_concours) {
            Lon = na_if(Lon, 0),
            Lat_club = clubs$Lat_club[idx_club],
            Lon_Club = clubs$Lon_Club[idx_club],
-           localisation = clubs$localisation[idx_club])
+           localisation = clubs$localisation[idx_club],
+           Lien_Club = clubs$Lien_Club[idx_club])
 
   # Une paire de coordonnées de concours doit être complète et cohérente
   # avec la zone géographique couverte par la carte (France métropolitaine).
