@@ -1,0 +1,24 @@
+name: Nettoyage automatique de tous les dépôts
+
+on:
+  schedule:
+    - cron: '0 3 * * 0' # Tous les dimanches à 3h00
+  workflow_dispatch:    # Permet de le lancer manuellement en 1 clic
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Purger les runs (garder les 2 derniers)
+        env:
+          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+        run: |
+          # Liste tous vos dépôts (publics et privés)
+          gh repo list --limit 200 --json nameWithOwner -q '.[].nameWithOwner' | while read repo; do
+            echo "Vérification de $repo..."
+            # Supprime tous les runs terminés sauf les 2 plus récents
+            gh run list --repo "$repo" --status completed --limit 500 --json databaseId -q '.[2:][].databaseId' | while read id; do
+              echo "Suppression du run $id sur $repo"
+              gh run delete "$id" --repo "$repo"
+            done
+          done
