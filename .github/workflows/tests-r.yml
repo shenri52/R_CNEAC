@@ -1,0 +1,79 @@
+name: Tests R
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - ".github/workflows/tests-r.yml"
+      - "**/*.R"
+      - "**/DESCRIPTION"
+      - "DESCRIPTION"
+      - "renv.lock"
+  pull_request:
+    paths:
+      - ".github/workflows/tests-r.yml"
+      - "**/*.R"
+      - "**/DESCRIPTION"
+      - "DESCRIPTION"
+      - "renv.lock"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax-and-dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+      - name: Installer R
+        uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Vérifier la syntaxe de tous les scripts R
+        run: |
+          files <- list.files(".", pattern = "\\.R$", recursive = TRUE, full.names = TRUE, all.files = TRUE)
+          files <- files[!grepl("/\\.git/", files)]
+          if (length(files) == 0) stop("Aucun fichier R trouvé.")
+          for (f in files) {
+            tryCatch(parse(file = f), error = function(e) stop("Erreur de syntaxe dans ", f, ": ", conditionMessage(e)))
+            message("Syntaxe OK : ", f)
+          }
+        shell: Rscript {0}
+      - name: Installer et vérifier les dépendances R
+        run: |
+          files <- list.files(".", pattern = "\\.R$", recursive = TRUE, full.names = TRUE, all.files = TRUE)
+          packages <- character()
+          walk_expr <- function(x) {
+            if (is.call(x)) {
+              head <- x[[1]]
+              if (is.symbol(head) && as.character(head) %in% c("library", "require", "requireNamespace") && length(x) >= 2) {
+                arg <- x[[2]]
+                if (is.character(arg)) packages <<- c(packages, arg[[1]])
+              }
+              if (is.symbol(head) && as.character(head) %in% c("::", ":::") && length(x) >= 2 && is.symbol(x[[2]]))
+                packages <<- c(packages, as.character(x[[2]]))
+              for (part in as.list(x)) walk_expr(part)
+            } else if (is.expression(x) || is.pairlist(x) || is.list(x)) {
+              for (part in x) walk_expr(part)
+            }
+          }
+          for (f in files) for (part in parse(file = f)) walk_expr(part)
+          base_packages <- c("base", "compiler", "datasets", "graphics", "grDevices", "grid", "methods", "parallel", "splines", "stats", "stats4", "tcltk", "tools", "utils")
+          packages <- sort(setdiff(unique(packages), base_packages))
+          missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
+          if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
+          unavailable <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
+          if (length(unavailable)) stop("Packages R indisponibles : ", paste(unavailable, collapse = ", "))
+          message("Dépendances vérifiées : ", paste(packages, collapse = ", "))
+        shell: Rscript {0}
+      - name: Exécuter les tests testthat s'ils existent
+        run: |
+          if (dir.exists("tests/testthat")) {
+            if (!requireNamespace("testthat", quietly = TRUE)) install.packages("testthat", repos = "https://cloud.r-project.org")
+            testthat::test_dir("tests/testthat")
+          } else message("Aucun dossier tests/testthat : tests fonctionnels à ajouter ultérieurement.")
+        shell: Rscript {0}
