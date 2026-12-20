@@ -61,8 +61,9 @@ jobs:
           base_packages <- c("base", "compiler", "datasets", "graphics", "grDevices", "grid",
                              "methods", "parallel", "splines", "stats", "stats4", "tcltk", "tools", "utils")
           packages <- sort(setdiff(packages, base_packages))
+          repos <- c(CRAN = Sys.getenv("RSPM", unset = "https://cloud.r-project.org"))
           missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
-          if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
+          if (length(missing)) install.packages(missing, repos = repos, Ncpus = 2)
           unavailable <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
           if (length(unavailable)) stop("Packages R indisponibles : ", paste(unavailable, collapse = ", "))
           message("Dépendances vérifiées : ", paste(packages, collapse = ", "))
@@ -70,7 +71,10 @@ jobs:
       - name: Exécuter les tests testthat s'ils existent
         run: |
           if (dir.exists("tests/testthat")) {
-            if (!requireNamespace("testthat", quietly = TRUE)) install.packages("testthat", repos = "https://cloud.r-project.org")
+            if (!requireNamespace("testthat", quietly = TRUE)) {
+              repos <- c(CRAN = Sys.getenv("RSPM", unset = "https://cloud.r-project.org"))
+              install.packages("testthat", repos = repos)
+            }
             testthat::test_dir("tests/testthat")
           } else message("Aucun dossier tests/testthat : tests fonctionnels à ajouter ultérieurement.")
         shell: Rscript {0}
