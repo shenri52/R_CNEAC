@@ -46,24 +46,21 @@ jobs:
       - name: Installer et vérifier les dépendances R
         run: |
           files <- list.files(".", pattern = "\\.R$", recursive = TRUE, full.names = TRUE, all.files = TRUE)
-          packages <- character()
-          walk_expr <- function(x) {
-            if (is.call(x)) {
-              head <- x[[1]]
-              if (is.symbol(head) && as.character(head) %in% c("library", "require", "requireNamespace") && length(x) >= 2) {
-                arg <- x[[2]]
-                if (is.character(arg)) packages <<- c(packages, arg[[1]])
-              }
-              if (is.symbol(head) && as.character(head) %in% c("::", ":::") && length(x) >= 2 && is.symbol(x[[2]]))
-                packages <<- c(packages, as.character(x[[2]]))
-              for (part in as.list(x)) walk_expr(part)
-            } else if (is.expression(x) || is.pairlist(x) || is.list(x)) {
-              for (part in x) walk_expr(part)
-            }
+          texts <- vapply(files, function(f) paste(readLines(f, warn = FALSE), collapse = "\n"), character(1))
+          extract_packages <- function(pattern) {
+            found <- unlist(lapply(texts, function(txt) {
+              hits <- regmatches(txt, gregexpr(pattern, txt, perl = TRUE))[[1]]
+              if (length(hits)) sub(pattern, "\\1", hits, perl = TRUE) else character()
+            }), use.names = FALSE)
+            found[nzchar(found)]
           }
-          for (f in files) for (part in parse(file = f)) walk_expr(part)
-          base_packages <- c("base", "compiler", "datasets", "graphics", "grDevices", "grid", "methods", "parallel", "splines", "stats", "stats4", "tcltk", "tools", "utils")
-          packages <- sort(setdiff(unique(packages), base_packages))
+          packages <- unique(c(
+            extract_packages("\\b(?:library|require|requireNamespace)\\s*\\(\\s*['\\\"]?([A-Za-z][A-Za-z0-9.]*)"),
+            extract_packages("\\b([A-Za-z][A-Za-z0-9.]*)\\s*::")
+          ))
+          base_packages <- c("base", "compiler", "datasets", "graphics", "grDevices", "grid",
+                             "methods", "parallel", "splines", "stats", "stats4", "tcltk", "tools", "utils")
+          packages <- sort(setdiff(packages, base_packages))
           missing <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
           if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
           unavailable <- packages[!vapply(packages, requireNamespace, logical(1), quietly = TRUE)]
