@@ -11,7 +11,7 @@ jobs:
     steps:
       - name: Purger les runs (garder les 2 derniers)
         env:
-          GH_TOKEN: ${{ secrets.PAT_TOKEN }}
+          GH_TOKEN: ${{ secrets.PAT-TOKEN }}
         run: |
           echo "=== Authentification ==="
           gh auth status
