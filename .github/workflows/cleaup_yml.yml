@@ -2,8 +2,8 @@ name: Nettoyage automatique de tous les dépôts
 
 on:
   schedule:
-    - cron: '0 3 * * 0' # Tous les dimanches à 3h00
-  workflow_dispatch:    # Permet de le lancer manuellement en 1 clic
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
 
 jobs:
   cleanup:
@@ -13,12 +13,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |
-          # Liste tous vos dépôts (publics et privés)
-          gh repo list --limit 200 --json nameWithOwner -q '.[].nameWithOwner' | while read repo; do
-            echo "Vérification de $repo..."
-            # Supprime tous les runs terminés sauf les 2 plus récents
-            gh run list --repo "$repo" --status completed --limit 500 --json databaseId -q '.[2:][].databaseId' | while read id; do
-              echo "Suppression du run $id sur $repo"
-              gh run delete "$id" --repo "$repo"
+          # Remplace par ton user ou ton organisation (ajoute-en plusieurs si besoin)
+          for owner in TON_USER TON_ORG; do
+            gh repo list "$owner" --limit 200 --json nameWithOwner -q '.[].nameWithOwner' | while read -r repo; do
+              echo "Vérification de $repo..."
+              gh run list --repo "$repo" --limit 1000 --json databaseId,status \
+                -q '[.[] | select(.status=="completed")] | .[2:][].databaseId' | while read -r id; do
+                echo "Suppression du run $id sur $repo"
+                gh run delete "$id" --repo "$repo" || echo "ÉCHEC sur $id ($repo)"
+              done
             done
           done
