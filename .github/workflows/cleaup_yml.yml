@@ -13,14 +13,17 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |
-          # Remplace par ton user ou ton organisation (ajoute-en plusieurs si besoin)
-          for owner in TON_USER TON_ORG; do
-            gh repo list "$owner" --limit 200 --json nameWithOwner -q '.[].nameWithOwner' | while read -r repo; do
-              echo "Vérification de $repo..."
-              gh run list --repo "$repo" --limit 1000 --json databaseId,status \
-                -q '[.[] | select(.status=="completed")] | .[2:][].databaseId' | while read -r id; do
-                echo "Suppression du run $id sur $repo"
-                gh run delete "$id" --repo "$repo" || echo "ÉCHEC sur $id ($repo)"
-              done
+          echo "=== Authentification ==="
+          gh auth status
+
+          echo "=== Dépôts trouvés ==="
+          gh repo list shenri52 --limit 200 --json nameWithOwner -q '.[].nameWithOwner'
+
+          gh repo list shenri52 --limit 200 --json nameWithOwner -q '.[].nameWithOwner' | while read -r repo; do
+            echo "Vérification de $repo..."
+            gh run list --repo "$repo" --limit 1000 --json databaseId,status \
+              -q '[.[] | select(.status=="completed")] | .[2:][].databaseId' | while read -r id; do
+              echo "Suppression du run $id sur $repo"
+              gh run delete "$id" --repo "$repo" || echo "ÉCHEC sur $id ($repo)"
             done
           done
