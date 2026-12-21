@@ -13,7 +13,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: |
-          if [ -z "$GH_TOKEN" ]; then
+          if [ -z "$PAT_TOKEN" ]; then
             echo "ERREUR : le secret PAT_TOKEN est vide ou introuvable"
             exit 1
           fi
